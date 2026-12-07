@@ -1,0 +1,16 @@
+{
+  "name": "slop-lint",
+  "version": "1.0.0",
+  "description": "Zero-dependency NestJS & TypeORM module hygiene linter",
+  "type": "module",
+  "bin": {
+    "slop-lint": "./bin/slop-lint.mjs"
+  },
+  "files": [
+    "bin",
+    "rules"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}
