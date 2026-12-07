@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 
-export function checkControllerZod({ moduleFiles }) {
+export function check({ files }) {
   const issues = [];
-  for (const file of moduleFiles) {
+  for (const file of files) {
     if (!file.endsWith('.controller.ts')) continue;
     const content = fs.readFileSync(file, 'utf8');
     if (/from\s+['"]zod['"]/.test(content)) {

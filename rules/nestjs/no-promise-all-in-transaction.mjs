@@ -1,23 +1,10 @@
 import fs from 'node:fs';
 
-export function checkTypeormService({ moduleFiles }) {
+export function check({ files }) {
   const issues = [];
-  for (const file of moduleFiles) {
+  for (const file of files) {
     if (!file.endsWith('.service.ts')) continue;
     const content = fs.readFileSync(file, 'utf8');
-
-    const hasInjectRepo = /@InjectRepository\(/.test(content);
-    const hasDataSourceInCtor =
-      /constructor\s*\([^)]*\bDataSource\b/s.test(content);
-    if (hasInjectRepo && hasDataSourceInCtor) {
-      issues.push({
-        file,
-        rule: 'no-datasource-with-repo',
-        message:
-          'Service uses @InjectRepository(); open transactions via this.<repo>.manager.transaction(...) instead of injecting DataSource',
-      });
-    }
-
     const txRegex = /\.transaction\s*\(\s*async\s*\(\s*(\w+)\s*\)\s*=>/g;
     for (const match of content.matchAll(txRegex)) {
       const managerName = match[1];
