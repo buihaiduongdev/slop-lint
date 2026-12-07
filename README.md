@@ -30,6 +30,9 @@ pnpm dlx github:buihaiduongdev/slop-lint
 
 ```json
 {
+  "modulesDir": "src/modules",
   "ignoreModules": ["legacy-module"]
 }
 ```
+
+Or pass `--modules <path>` via CLI (auto-detects `src/modules`, `src/features`, or `src` if omitted).

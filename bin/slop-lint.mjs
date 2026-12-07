@@ -36,31 +36,49 @@ function walkTsFiles(dir) {
 
 function loadConfig(rootDir) {
   const configPath = path.join(rootDir, '.slop-lint.json');
-  if (!fs.existsSync(configPath)) return { ignoreModules: new Set() };
+  if (!fs.existsSync(configPath)) {
+    return { modulesDir: undefined, ignoreModules: new Set() };
+  }
   const raw = JSON.parse(fs.readFileSync(configPath, 'utf8'));
   return {
+    modulesDir: raw.modulesDir,
     ignoreModules: new Set(raw.ignoreModules ?? []),
   };
 }
 
+function getArg(args, flag) {
+  const idx = args.indexOf(flag);
+  return idx !== -1 && args[idx + 1] ? args[idx + 1] : undefined;
+}
+
+function resolveModulesDir(rootDir, cliModulesDir, configModulesDir) {
+  const explicit = cliModulesDir ?? configModulesDir;
+  if (explicit) return path.resolve(rootDir, explicit);
+  for (const candidate of ['src/modules', 'src/features', 'src']) {
+    const resolved = path.join(rootDir, candidate);
+    if (fs.existsSync(resolved)) return resolved;
+  }
+  return path.join(rootDir, 'src');
+}
+
 const startedAt = performance.now();
 const args = process.argv.slice(2);
-const dirFlagIndex = args.indexOf('--dir');
-const rootDir = path.resolve(
-  dirFlagIndex !== -1 && args[dirFlagIndex + 1]
-    ? args[dirFlagIndex + 1]
-    : process.cwd(),
+const rootDir = path.resolve(getArg(args, '--dir') ?? process.cwd());
+const config = loadConfig(rootDir);
+const ignoreModules = config.ignoreModules;
+const modulesDir = resolveModulesDir(
+  rootDir,
+  getArg(args, '--modules'),
+  config.modulesDir,
 );
 
-const modulesDir = path.join(rootDir, 'src', 'modules');
 if (!fs.existsSync(modulesDir)) {
   console.error(
-    `${c.red}✖${c.reset} ${c.bold}slop-lint:${c.reset} src/modules not found in ${c.dim}${rootDir}${c.reset}`,
+    `${c.red}✖${c.reset} ${c.bold}slop-lint:${c.reset} directory not found: ${c.dim}${modulesDir}${c.reset}`,
   );
   process.exit(1);
 }
 
-const { ignoreModules } = loadConfig(rootDir);
 const moduleFiles = walkTsFiles(modulesDir).filter((file) => {
   const rel = path.relative(modulesDir, file);
   const modName = rel.split(path.sep)[0];
