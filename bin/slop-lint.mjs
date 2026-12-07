@@ -6,6 +6,20 @@ import { checkControllerZod } from '../rules/controller-zod.mjs';
 import { checkModuleStructure } from '../rules/module-structure.mjs';
 import { checkTypeormService } from '../rules/typeorm-service.mjs';
 
+const useColor =
+  !process.env.NO_COLOR &&
+  (process.stdout.isTTY || process.stderr.isTTY || process.env.FORCE_COLOR);
+
+const c = {
+  reset: useColor ? '\x1b[0m' : '',
+  bold: useColor ? '\x1b[1m' : '',
+  dim: useColor ? '\x1b[2m' : '',
+  red: useColor ? '\x1b[31m' : '',
+  green: useColor ? '\x1b[32m' : '',
+  yellow: useColor ? '\x1b[33m' : '',
+  cyan: useColor ? '\x1b[36m' : '',
+};
+
 function walkTsFiles(dir) {
   if (!fs.existsSync(dir)) return [];
   const results = [];
@@ -29,6 +43,7 @@ function loadConfig(rootDir) {
   };
 }
 
+const startedAt = performance.now();
 const args = process.argv.slice(2);
 const dirFlagIndex = args.indexOf('--dir');
 const rootDir = path.resolve(
@@ -39,7 +54,9 @@ const rootDir = path.resolve(
 
 const modulesDir = path.join(rootDir, 'src', 'modules');
 if (!fs.existsSync(modulesDir)) {
-  console.error(`slop-lint: src/modules not found in ${rootDir}`);
+  console.error(
+    `${c.red}✖${c.reset} ${c.bold}slop-lint:${c.reset} src/modules not found in ${c.dim}${rootDir}${c.reset}`,
+  );
   process.exit(1);
 }
 
@@ -56,14 +73,34 @@ const issues = [
   ...checkTypeormService(moduleFiles),
 ];
 
+const elapsedMs = Math.round(performance.now() - startedAt);
+
 if (issues.length === 0) {
-  console.log(`slop-lint: OK (${moduleFiles.length} files checked)`);
+  console.log(
+    `${c.green}✔${c.reset} ${c.bold}slop-lint${c.reset} ${c.dim}· 0 issues across ${moduleFiles.length} files (${elapsedMs}ms)${c.reset}`,
+  );
   process.exit(0);
 }
 
+const byFile = new Map();
 for (const issue of issues) {
   const rel = path.relative(rootDir, issue.file);
-  console.error(`${rel} — [${issue.rule}] ${issue.message}`);
+  if (!byFile.has(rel)) byFile.set(rel, []);
+  byFile.get(rel).push(issue);
 }
-console.error(`\nslop-lint: found ${issues.length} issue(s)`);
+
+console.error('');
+for (const [relPath, fileIssues] of byFile) {
+  console.error(`${c.cyan}${c.bold}${relPath}${c.reset}`);
+  for (const issue of fileIssues) {
+    console.error(
+      `  ${c.red}✖${c.reset} ${c.yellow}[${issue.rule}]${c.reset} ${issue.message}`,
+    );
+  }
+  console.error('');
+}
+
+console.error(
+  `${c.red}${c.bold}✖ ${issues.length} issue(s)${c.reset} ${c.dim}in ${byFile.size} file(s) · checked ${moduleFiles.length} files (${elapsedMs}ms)${c.reset}`,
+);
 process.exit(1);
