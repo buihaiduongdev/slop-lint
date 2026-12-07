@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 
-export function checkTypeormService(files) {
+export function checkTypeormService({ moduleFiles }) {
   const issues = [];
-  for (const file of files) {
+  for (const file of moduleFiles) {
     if (!file.endsWith('.service.ts')) continue;
     const content = fs.readFileSync(file, 'utf8');
 

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export function checkModuleStructure(modulesDir, ignoreModules) {
+export function checkModuleStructure({ modulesDir, ignoreModules }) {
   const issues = [];
   if (!fs.existsSync(modulesDir)) return issues;
 

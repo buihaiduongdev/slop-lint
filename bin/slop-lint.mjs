@@ -67,11 +67,10 @@ const moduleFiles = walkTsFiles(modulesDir).filter((file) => {
   return !ignoreModules.has(modName);
 });
 
-const issues = [
-  ...checkModuleStructure(modulesDir, ignoreModules),
-  ...checkControllerZod(moduleFiles),
-  ...checkTypeormService(moduleFiles),
-];
+const RULES = [checkModuleStructure, checkControllerZod, checkTypeormService];
+
+const context = { rootDir, modulesDir, moduleFiles, ignoreModules };
+const issues = RULES.flatMap((check) => check(context));
 
 const elapsedMs = Math.round(performance.now() - startedAt);
 
