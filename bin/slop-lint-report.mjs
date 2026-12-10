@@ -513,7 +513,7 @@ if (fs.existsSync(toolJscpdBin)) {
 const rawJscpdData = parseJscpdJson(jscpdDir);
 const jscpdData = {
   ...rawJscpdData,
-  duplicates: rawJscpdData.duplicates.filter(
+  items: (rawJscpdData.items ?? []).filter(
     (d) => !slopIgnore.isIgnored(d.fileA) && !slopIgnore.isIgnored(d.fileB),
   ),
 };
