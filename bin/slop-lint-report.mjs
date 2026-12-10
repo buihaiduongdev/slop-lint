@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { loadSlopLintIgnore } from '../lib/ignore.mjs';
 
 const slopLintDir = fileURLToPath(new URL('..', import.meta.url));
 const slopLintBin = path.join(slopLintDir, 'bin', 'slop-lint.mjs');
@@ -401,6 +402,7 @@ const scanTarget =
     ? 'src/modules'
     : 'src';
 
+const slopIgnore = loadSlopLintIgnore(projectDir);
 console.log(`[toolbox-report] Project: ${projectName} (preset: ${preset}, target: ${scanTarget})`);
 
 console.log('  1/5 Running slop-lint...');
@@ -445,7 +447,9 @@ const oxlintRes =
   fs.existsSync(oxlintBin) && oxlintTargets.length > 0
     ? run(oxlintBin, [...oxlintConfigArg, '-f', 'json', ...oxlintTargets], projectDir)
     : { stdout: '' };
-const oxlintItems = parseOxlintJson(oxlintRes.stdout, projectDir);
+const oxlintItems = parseOxlintJson(oxlintRes.stdout, projectDir).filter(
+  (item) => !slopIgnore.isIgnored(item.file),
+);
 
 console.log('  3/5 Running knip (json)...');
 const knipRes = fs.existsSync(toolKnipBin)
@@ -460,7 +464,9 @@ const knipRes = fs.existsSync(toolKnipBin)
       projectDir,
     );
 const knipItems = parseKnipJson(knipRes.stdout).filter(
-  (item) => !(preset === 'nextjs' && item.file.includes('/components/ui/')),
+  (item) =>
+    !(preset === 'nextjs' && item.file.includes('/components/ui/')) &&
+    !slopIgnore.isIgnored(item.file),
 );
 
 console.log('  4/5 Generating dependency-cruiser HTML...');
@@ -479,6 +485,12 @@ if (fs.existsSync(depConfig) && fs.existsSync(depcruiseBin)) {
 }
 
 console.log('  5/6 Running jscpd (json)...');
+const jscpdIgnoreList = [
+  '**/components/ui/**',
+  '**/*.spec.*',
+  '**/*.test.*',
+  ...slopIgnore.toJscpdPatterns(),
+].join(',');
 const jscpdArgs = [
   'src',
   '--min-lines',
@@ -486,7 +498,7 @@ const jscpdArgs = [
   '--min-tokens',
   '70',
   '--ignore',
-  '**/components/ui/**,**/*.spec.*,**/*.test.*',
+  jscpdIgnoreList,
   '--reporters',
   'json',
   '--output',
@@ -498,7 +510,13 @@ if (fs.existsSync(toolJscpdBin)) {
 } else {
   run('pnpm', ['dlx', 'jscpd', ...jscpdArgs], projectDir);
 }
-const jscpdData = parseJscpdJson(jscpdDir);
+const rawJscpdData = parseJscpdJson(jscpdDir);
+const jscpdData = {
+  ...rawJscpdData,
+  duplicates: rawJscpdData.duplicates.filter(
+    (d) => !slopIgnore.isIgnored(d.fileA) && !slopIgnore.isIgnored(d.fileB),
+  ),
+};
 
 console.log('  6/6 Running betterleaks (src/, redacted)...');
 const betterleaksJsonPath = path.join(outDir, 'betterleaks.json');
@@ -516,7 +534,9 @@ run(
   ],
   projectDir,
 );
-const betterleaksItems = parseBetterleaksJson(betterleaksJsonPath, projectDir);
+const betterleaksItems = parseBetterleaksJson(betterleaksJsonPath, projectDir).filter(
+  (item) => !slopIgnore.isIgnored(item.file),
+);
 
 const generatedAt = new Date().toLocaleString('vi-VN');
 

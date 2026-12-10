@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadSlopLintIgnore } from '../lib/ignore.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRootDir = path.resolve(__dirname, '..');
@@ -32,7 +33,7 @@ const c = {
   neonBlue: useColor ? '\x1b[38;5;39m' : '',
 };
 
-function createIgnoreChecker(targetDir) {
+function createIgnoreChecker(targetDir, slopIgnore) {
   const root = spawnSync('git', ['-C', targetDir, 'rev-parse', '--show-toplevel'], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
@@ -52,7 +53,11 @@ function createIgnoreChecker(targetDir) {
     if (result.error || (result.status !== 0 && result.status !== 1)) {
       throw new Error(`git check-ignore failed: ${result.error?.message ?? result.stderr.trim()}`);
     }
-    return new Set(result.stdout.split('\0').filter(Boolean));
+    const ignored = new Set(result.stdout.split('\0').filter(Boolean));
+    for (const p of paths) {
+      if (slopIgnore.isIgnored(p)) ignored.add(p);
+    }
+    return ignored;
   };
 }
 
@@ -202,7 +207,7 @@ function runAstGrep(preset, targetDir, allowedFiles, disabledRules) {
   return [...byRule.values()];
 }
 
-function runDepcruise(preset, targetDir, disabledRules) {
+function runDepcruise(preset, targetDir, disabledRules, slopIgnore) {
   const depConfig = path.join(configsRootDir, `depcruise-${preset}.cjs`);
   if (!fs.existsSync(depConfig) || !fs.existsSync(depcruiseBin)) return [];
   const projectRoot = findNearestProjectRoot(targetDir);
@@ -229,6 +234,7 @@ function runDepcruise(preset, targetDir, disabledRules) {
     const id = v.rule?.name ?? 'dependency-cruiser';
     if (disabledRules[id] === false) continue;
     const absFile = path.resolve(projectRoot, v.from);
+    if (slopIgnore.isIgnored(absFile)) continue;
     if (!byRule.has(id)) {
       byRule.set(id, {
         preset,
@@ -250,7 +256,7 @@ function runDepcruise(preset, targetDir, disabledRules) {
   return [...byRule.values()];
 }
 
-function runLsLint(preset, targetDir, disabledRules) {
+function runLsLint(preset, targetDir, disabledRules, slopIgnore) {
   if (disabledRules['ls-lint'] === false) return [];
   const lsConfig = path.join(configsRootDir, `ls-lint-${preset}.yml`);
   if (!fs.existsSync(lsConfig) || !fs.existsSync(lsLintBin)) return [];
@@ -268,6 +274,7 @@ function runLsLint(preset, targetDir, disabledRules) {
     const match = /^(.+?)\s+failed for\s+(.+)$/.exec(line);
     if (!match) continue;
     const absFile = path.resolve(projectRoot, match[1]);
+    if (slopIgnore.isIgnored(absFile)) continue;
     if (!absFile.startsWith(targetDir)) continue;
     issues.push({
       file: absFile,
@@ -400,9 +407,18 @@ function runKnip(preset, targetDir, allowedFiles, disabledRules) {
   return [...byRule.values()];
 }
 
-function runJscpd(preset, targetDir, allowedFiles, disabledRules) {
+function runJscpd(preset, targetDir, allowedFiles, disabledRules, slopIgnore) {
   if (disabledRules['jscpd'] === false || !fs.existsSync(jscpdBin)) return [];
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'slop-lint-jscpd-'));
+  const ignoreList = [
+    '**/components/ui/**',
+    '**/*.spec.*',
+    '**/*.test.*',
+    '**/node_modules/**',
+    '**/.next/**',
+    '**/dist/**',
+    ...slopIgnore.toJscpdPatterns(),
+  ].join(',');
   try {
     spawnSync(
       jscpdBin,
@@ -414,7 +430,7 @@ function runJscpd(preset, targetDir, allowedFiles, disabledRules) {
         '--format',
         'typescript,tsx',
         '--ignore',
-        '**/components/ui/**,**/*.spec.*,**/*.test.*,**/node_modules/**,**/.next/**,**/dist/**',
+        ignoreList,
         '--reporters',
         'json',
         '--output',
@@ -487,7 +503,8 @@ if (activePresets.length === 0) {
 }
 
 const rules = await loadPresetRules(activePresets, ruleOverrides);
-const getIgnored = createIgnoreChecker(targetDir);
+const slopIgnore = loadSlopLintIgnore(findNearestProjectRoot(targetDir));
+const getIgnored = createIgnoreChecker(targetDir, slopIgnore);
 const files = walkTsFiles(targetDir, getIgnored);
 const allowedFiles = new Set(files);
 
@@ -503,10 +520,10 @@ const astResults = activePresets.flatMap((preset) =>
   runAstGrep(preset, targetDir, allowedFiles, ruleOverrides),
 );
 const depResults = activePresets.flatMap((preset) =>
-  runDepcruise(preset, targetDir, ruleOverrides),
+  runDepcruise(preset, targetDir, ruleOverrides, slopIgnore),
 );
 const lsResults = activePresets.flatMap((preset) =>
-  runLsLint(preset, targetDir, ruleOverrides),
+  runLsLint(preset, targetDir, ruleOverrides, slopIgnore),
 );
 const oxlintResults = noOxlint
   ? []
@@ -519,7 +536,7 @@ const knipResults = noKnip
   : runKnip(primaryPreset, targetDir, allowedFiles, ruleOverrides);
 const jscpdResults = noJscpd
   ? []
-  : runJscpd(primaryPreset, targetDir, allowedFiles, ruleOverrides);
+  : runJscpd(primaryPreset, targetDir, allowedFiles, ruleOverrides, slopIgnore);
 
 const results = [
   ...jsResults,
