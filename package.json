@@ -1,10 +1,11 @@
 {
   "name": "slop-lint",
   "version": "1.0.0",
-  "description": "Zero-dependency NestJS & TypeORM module hygiene linter",
+  "description": "Unified NestJS & Next.js architecture, hygiene, dead-code, and HTML report linter",
   "type": "module",
   "bin": {
-    "slop-lint": "./bin/slop-lint.mjs"
+    "slop-lint": "./bin/slop-lint.mjs",
+    "slop-lint-report": "./bin/slop-lint-report.mjs"
   },
   "files": [
     "bin",
