@@ -1,0 +1,15 @@
+id: no-process-env-outside-config
+language: typescript
+severity: error
+message: Do not read process.env directly outside config module; inject ConfigService instead
+files:
+  - '**/*.ts'
+ignores:
+  - '**/config/**'
+  - '**/database/**'
+  - '**/main.ts'
+  - '**/app.module.ts'
+  - '**/*.spec.ts'
+  - '**/*.test.ts'
+rule:
+  pattern: process.env

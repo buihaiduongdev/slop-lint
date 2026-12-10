@@ -41,7 +41,7 @@ If `--preset` is omitted, it auto-detects `nestjs` or `nextjs` from `package.jso
 ## Rules & Engines
 
 - **`configs/ast-grep/<preset>/rules/*.yml`** (`@ast-grep/cli`):
-  - `nestjs`: `no-datasource-with-repo`, `no-promise-all-in-transaction`, `no-inline-zod`, `no-service-mapper`
+  - `nestjs`: `no-datasource-with-repo`, `no-promise-all-in-transaction`, `no-inline-zod`, `no-service-mapper`, `no-process-env-outside-config`
   - `nextjs`: `no-api-in-component`, `no-data-hooks-in-component`, `no-helper-fn-in-hook`, `no-manual-safe-parse-in-component`, `no-try-catch-in-component`, `no-try-catch-mutate-async`
 - **`configs/depcruise-<preset>.cjs`** (`dependency-cruiser`, respects `tsconfig.json` and ignores `import type`):
   - `nestjs`: `no-module-cycle` (circular service imports under `src/modules/`)
