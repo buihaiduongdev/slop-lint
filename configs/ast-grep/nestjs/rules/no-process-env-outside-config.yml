@@ -9,8 +9,8 @@ ignores:
   - '**/database/**'
   - '**/main.ts'
   - '**/app.module.ts'
-  - 'test/**'
-  - 'tests/**'
+  - '**/test/**'
+  - '**/tests/**'
   - '**/*.spec.ts'
   - '**/*.test.ts'
 rule:
