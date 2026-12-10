@@ -1,52 +1,93 @@
 # slop-lint
 
-Unified architecture & pattern linter powered by `ast-grep`, `dependency-cruiser`, and lightweight file-structure rules, plus shared `oxlint` presets.
+Unified architecture, hygiene, dead-code, copy-paste, and HTML report linter for **NestJS** and **Next.js** codebases.
 
-## Usage
+Bundles 7 engines out of the box: custom JS rules, `ast-grep`, `dependency-cruiser`, `ls-lint`, `oxlint`, `knip`, and `jscpd`.
 
-Install as a devDependency:
+## Installation
 
 ```bash
 pnpm add -D github:buihaiduongdev/slop-lint
 ```
 
-Or run directly:
+## Usage
+
+### CLI linter (`slop-lint`)
 
 ```bash
-node /Users/buihaiduong/Workspace/tools/slop-lint/bin/slop-lint.mjs src/modules --preset nestjs
+# Scan NestJS backend
+pnpm exec slop-lint . --preset nestjs
+
+# Scan Next.js frontend
+pnpm exec slop-lint . --preset nextjs
+
+# Skip optional engines when needed
+pnpm exec slop-lint . --preset nestjs --no-knip --no-jscpd --no-oxlint
 ```
 
-Pass a target directory (or omit it to scan the current working directory). Use `--preset <name>` (`nestjs` or `nextjs`) to enable framework-specific rules.
+Pass a target directory (defaults to `.`) and `--preset <nestjs|nextjs>`.
 
-## Architecture
+### HTML Report Dashboard (`slop-lint-report`)
 
-- **`configs/ast-grep/<preset>/rules/*.yml`**: AST rules executed via `@ast-grep/cli`.
+Generates a single interactive HTML dashboard at `<project>/.tmp/toolbox-report/index.html` with tabs for `slop-lint`, `oxlint`, `knip`, side-by-side `jscpd` diffs, `dependency-cruiser` graph, and optional `betterleaks` secret scan:
+
+```bash
+pnpm exec slop-lint-report . --preset nestjs
+pnpm exec slop-lint-report . --preset nextjs --no-open
+```
+
+If `--preset` is omitted, it auto-detects `nestjs` or `nextjs` from `package.json`.
+
+## Rules & Engines
+
+- **`configs/ast-grep/<preset>/rules/*.yml`** (`@ast-grep/cli`):
   - `nestjs`: `no-datasource-with-repo`, `no-promise-all-in-transaction`, `no-inline-zod`, `no-service-mapper`
-  - `nextjs`: `no-api-in-component`
-- **`configs/depcruise-<preset>.cjs`**: Dependency graph & boundary rules executed via `dependency-cruiser` (uses the project's `tsconfig.json` and ignores `import type`).
+  - `nextjs`: `no-api-in-component`, `no-data-hooks-in-component`, `no-helper-fn-in-hook`, `no-manual-safe-parse-in-component`, `no-try-catch-in-component`, `no-try-catch-mutate-async`
+- **`configs/depcruise-<preset>.cjs`** (`dependency-cruiser`, respects `tsconfig.json` and ignores `import type`):
   - `nestjs`: `no-module-cycle` (circular service imports under `src/modules/`)
   - `nextjs`: `layer-shared-isolation`, `layer-modules-no-features`, `layer-features-isolation`
-- **`configs/ls-lint-<preset>.yml`**: File & directory naming and placement rules executed via `@ls-lint/ls-lint`.
-  - `nestjs`: `kebab-case` under `src/modules/`, `*.schema.ts` only in `schemas/`, `*.constant.ts` only in `constants/`
-- **`rules/<preset>/*.mjs`**: Lightweight custom rules that need multi-file or count heuristics.
+- **`configs/ls-lint-<preset>.yml`** (`@ls-lint/ls-lint`):
+  - `nestjs`: `kebab-case` under `src/modules/`, `*.schema.ts` in `schemas/`, `*.constant.ts` in `constants/`
+- **`rules/<preset>/*.mjs`** (custom multi-file / heuristic rules):
   - `nestjs`: `no-split-input-schema`, `no-inline-constants`
-  - `nextjs`: `repeated-http-client`
-- **`configs/oxlint-<preset>.json`**: Shared Oxlint presets (including `complexity`, `max-depth`, and `import/no-duplicates`).
+  - `nextjs`: `repeated-http-client`, `max-component-logic`
+- **`configs/oxlint-<preset>.json`** (`oxlint`, automatically merged with project `.oxlintrc.json`):
+  - `nestjs`: `complexity`, `max-depth`, `import/no-duplicates`
+  - `nextjs`: `complexity`, `max-depth`, `max-lines`, `react/no-multi-comp`, `import/no-duplicates`
+- **`knip`**: unused files, exports, and types (ignores `components/ui/` for `nextjs`).
+- **`jscpd`**: duplicated TypeScript/TSX blocks (`>= 10 lines`, `>= 70 tokens`, ignores tests and `components/ui/`).
 
-## Config (`.slop-lint.json`)
+## Configuration
+
+### `.slop-lint.json`
+
+Set default presets or disable specific rules/engines in your project root:
 
 ```json
 {
   "presets": ["nestjs"],
   "rules": {
-    "no-datasource-with-repo": false
+    "no-datasource-with-repo": false,
+    "jscpd": false
   }
 }
 ```
 
-## Shared Oxlint Configs (`configs/`)
+### `.slop-lintignore`
 
-Projects with `slop-lint` installed can extend shared Oxlint presets directly in `.oxlintrc.json`:
+Exclude generated code (e.g., Orval, GraphQL codegen, Prisma) across all engines and the HTML report:
+
+```gitignore
+# Orval generated API clients & schemas
+src/shared/api/generated/**
+src/shared/api/query-generated/**
+src/shared/api/zod-generated/**
+src/shared/api/models/**
+```
+
+### Extending Shared Oxlint Configs
+
+Projects with `slop-lint` installed can also extend the bundled Oxlint presets directly in `.oxlintrc.json`:
 
 ```json
 {
