@@ -7,6 +7,7 @@
     "complexity": ["warn", 15],
     "max-depth": ["warn", 4],
     "import/no-duplicates": "error",
+    "unicorn/no-empty-file": "off",
     "jest/expect-expect": [
       "error",
       { "assertFunctionNames": ["expect", "request.**.expect"] }

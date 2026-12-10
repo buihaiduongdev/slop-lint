@@ -1,0 +1,22 @@
+id: no-helper-fn-in-hook
+language: typescript
+severity: warning
+message: Move pure helper functions out of hooks/ into utils/
+files:
+  - '**/hooks/**/*.ts'
+ignores:
+  - '**/*.spec.ts'
+  - '**/*.test.ts'
+rule:
+  kind: function_declaration
+  has:
+    field: name
+    not:
+      regex: ^use[A-Z]
+  any:
+    - inside:
+        kind: program
+    - inside:
+        kind: export_statement
+        inside:
+          kind: program

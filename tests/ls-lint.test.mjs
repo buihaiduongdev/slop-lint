@@ -20,7 +20,7 @@ test('ls-lint enforces kebab-case and schema/constant folder placement', () => {
   try {
     const res = spawnSync(
       process.execPath,
-      ['bin/slop-lint.mjs', path.join(root, 'src/modules'), '--preset', 'nestjs'],
+      ['bin/slop-lint.mjs', path.join(root, 'src/modules'), '--preset', 'nestjs', '--no-knip'],
       { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } },
     );
     assert.equal(res.status, 1);

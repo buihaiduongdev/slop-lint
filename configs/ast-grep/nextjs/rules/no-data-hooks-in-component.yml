@@ -1,0 +1,16 @@
+id: no-data-hooks-in-component
+language: tsx
+severity: error
+message: Move useForm, useQuery, and useMutation calls from React components into hooks/
+files:
+  - '**/*.tsx'
+ignores:
+  - '**/*.spec.tsx'
+  - '**/*.test.tsx'
+  - '**/hooks/**'
+rule:
+  any:
+    - pattern: useForm($$$)
+    - pattern: useQuery($$$)
+    - pattern: useMutation($$$)
+    - pattern: useInfiniteQuery($$$)

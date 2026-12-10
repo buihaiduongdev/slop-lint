@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -11,6 +12,9 @@ const configsRootDir = path.join(pkgRootDir, 'configs');
 const astGrepBin = path.join(pkgRootDir, 'node_modules', '.bin', 'ast-grep');
 const depcruiseBin = path.join(pkgRootDir, 'node_modules', '.bin', 'depcruise');
 const lsLintBin = path.join(pkgRootDir, 'node_modules', '.bin', 'ls-lint');
+const oxlintBin = path.join(pkgRootDir, 'node_modules', '.bin', 'oxlint');
+const knipBin = path.join(pkgRootDir, 'node_modules', '.bin', 'knip');
+const jscpdBin = path.join(pkgRootDir, 'node_modules', '.bin', 'jscpd');
 
 const useColor =
   !process.env.NO_COLOR &&
@@ -105,17 +109,26 @@ function loadConfig(cwd, targetDir) {
 function parseCliArgs(args) {
   let dirArg;
   const presets = [];
+  let noOxlint = false;
+  let noKnip = false;
+  let noJscpd = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--dir' && args[i + 1]) {
       dirArg = args[++i];
     } else if (arg === '--preset' && args[i + 1]) {
       presets.push(...args[++i].split(',').filter(Boolean));
+    } else if (arg === '--no-oxlint') {
+      noOxlint = true;
+    } else if (arg === '--no-knip') {
+      noKnip = true;
+    } else if (arg === '--no-jscpd') {
+      noJscpd = true;
     } else if (!arg.startsWith('-') && !dirArg) {
       dirArg = arg;
     }
   }
-  return { dirArg, presets };
+  return { dirArg, presets, noOxlint, noKnip, noJscpd };
 }
 
 async function loadPresetRules(presetNames, disabledRules) {
@@ -124,7 +137,8 @@ async function loadPresetRules(presetNames, disabledRules) {
     const presetDir = path.join(rulesRootDir, preset);
     const hasAstGrep = fs.existsSync(path.join(configsRootDir, 'ast-grep', preset, 'sgconfig.yml'));
     const hasDepcruise = fs.existsSync(path.join(configsRootDir, `depcruise-${preset}.cjs`));
-    if (!fs.existsSync(presetDir) && !hasAstGrep && !hasDepcruise) {
+    const hasOxlint = fs.existsSync(path.join(configsRootDir, `oxlint-${preset}.json`));
+    if (!fs.existsSync(presetDir) && !hasAstGrep && !hasDepcruise && !hasOxlint) {
       console.error(
         `${c.red}✖${c.reset} ${c.bold}slop-lint:${c.reset} unknown preset ${c.yellow}${preset}${c.reset}`,
       );
@@ -273,9 +287,183 @@ function runLsLint(preset, targetDir, disabledRules) {
   ];
 }
 
+function runOxlint(preset, targetDir, allowedFiles, disabledRules) {
+  if (disabledRules['oxlint'] === false) return [];
+  const oxlintConfig = path.join(configsRootDir, `oxlint-${preset}.json`);
+  if (!fs.existsSync(oxlintConfig) || !fs.existsSync(oxlintBin)) return [];
+  const projectRoot = findNearestProjectRoot(targetDir);
+  const repoConfig = path.join(projectRoot, '.oxlintrc.json');
+  let configPath = oxlintConfig;
+  let tempConfigDir = null;
+  if (fs.existsSync(repoConfig)) {
+    tempConfigDir = fs.mkdtempSync(path.join(os.tmpdir(), 'slop-lint-oxlint-'));
+    configPath = path.join(tempConfigDir, 'oxlint.merged.json');
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify({ extends: [oxlintConfig, repoConfig] }, null, 2),
+      'utf8',
+    );
+  }
+  let res;
+  try {
+    res = spawnSync(
+      oxlintBin,
+      ['-c', configPath, '--format', 'json', targetDir],
+      {
+        cwd: process.cwd(),
+        encoding: 'utf8',
+        maxBuffer: 32 * 1024 * 1024,
+      },
+    );
+  } finally {
+    if (tempConfigDir) fs.rmSync(tempConfigDir, { recursive: true, force: true });
+  }
+  if (!res.stdout) return [];
+  let report;
+  try {
+    report = JSON.parse(res.stdout);
+  } catch {
+    return [];
+  }
+  const byRule = new Map();
+  for (const d of report.diagnostics ?? []) {
+    const id = d.code ?? 'oxlint';
+    const shortId = id.replace(/^[^(]+\(([^)]+)\)$/, '$1');
+    if (disabledRules[id] === false || disabledRules[shortId] === false) continue;
+    const absFile = path.resolve(process.cwd(), d.filename);
+    if (!allowedFiles.has(absFile)) continue;
+    if (!byRule.has(id)) {
+      byRule.set(id, {
+        preset,
+        id,
+        description: d.help ?? '',
+        showDetail: true,
+        issues: [],
+      });
+    }
+    byRule.get(id).issues.push({
+      file: absFile,
+      line: d.labels?.[0]?.span?.line,
+      rule: id,
+      message: d.message ?? '',
+    });
+  }
+  return [...byRule.values()];
+}
+
+function isUiPrimitiveFile(absFile) {
+  return absFile.split(path.sep).join('/').includes('/components/ui/');
+}
+
+function runKnip(preset, targetDir, allowedFiles, disabledRules) {
+  if (disabledRules['knip'] === false || !fs.existsSync(knipBin)) return [];
+  const projectRoot = findNearestProjectRoot(targetDir);
+  if (!fs.existsSync(path.join(projectRoot, 'package.json'))) return [];
+  const res = spawnSync(
+    knipBin,
+    ['--no-progress', '--exclude', 'enumMembers', '--reporter', 'json'],
+    {
+      cwd: projectRoot,
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+    },
+  );
+  if (!res.stdout) return [];
+  let report;
+  try {
+    report = JSON.parse(res.stdout);
+  } catch {
+    return [];
+  }
+  const byRule = new Map();
+  const push = (id, description, file, line, message) => {
+    if (disabledRules[id] === false) return;
+    if (!byRule.has(id)) {
+      byRule.set(id, { preset, id, description, showDetail: true, issues: [] });
+    }
+    byRule.get(id).issues.push({ file, line, rule: id, message });
+  };
+  for (const entry of report.issues ?? []) {
+    const absFile = path.resolve(projectRoot, entry.file);
+    if (!allowedFiles.has(absFile)) continue;
+    if (preset === 'nextjs' && isUiPrimitiveFile(absFile)) continue;
+    for (const f of entry.files ?? []) {
+      push('knip/unused-file', 'Unused file detected by knip', absFile, undefined, `Unused file: ${f.name ?? entry.file}`);
+    }
+    for (const exp of entry.exports ?? []) {
+      push('knip/unused-export', 'Unused export detected by knip', absFile, exp.line, `Unused export: ${exp.name}`);
+    }
+    for (const typ of entry.types ?? []) {
+      push('knip/unused-type', 'Unused exported type detected by knip', absFile, typ.line, `Unused type: ${typ.name}`);
+    }
+  }
+  return [...byRule.values()];
+}
+
+function runJscpd(preset, targetDir, allowedFiles, disabledRules) {
+  if (disabledRules['jscpd'] === false || !fs.existsSync(jscpdBin)) return [];
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'slop-lint-jscpd-'));
+  try {
+    spawnSync(
+      jscpdBin,
+      [
+        '--min-lines',
+        '10',
+        '--min-tokens',
+        '70',
+        '--format',
+        'typescript,tsx',
+        '--ignore',
+        '**/components/ui/**,**/*.spec.*,**/*.test.*,**/node_modules/**,**/.next/**,**/dist/**',
+        '--reporters',
+        'json',
+        '--output',
+        tmpDir,
+        '--silent',
+        targetDir,
+      ],
+      {
+        cwd: targetDir,
+        encoding: 'utf8',
+        maxBuffer: 32 * 1024 * 1024,
+      },
+    );
+    const reportPath = path.join(tmpDir, 'jscpd-report.json');
+    if (!fs.existsSync(reportPath)) return [];
+    const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+    const issues = [];
+    for (const dup of report.duplicates ?? []) {
+      const fileA = path.resolve(targetDir, dup.firstFile?.name ?? '');
+      const fileB = path.resolve(targetDir, dup.secondFile?.name ?? '');
+      if (!allowedFiles.has(fileA) || !allowedFiles.has(fileB)) continue;
+      const relB = path.relative(process.cwd(), fileB) || fileB;
+      issues.push({
+        file: fileA,
+        line: dup.firstFile?.start,
+        rule: 'jscpd',
+        message: `${dup.lines} lines duplicated with ${relB}:${dup.secondFile?.start}-${dup.secondFile?.end}`,
+      });
+    }
+    if (issues.length === 0) return [];
+    return [
+      {
+        preset,
+        id: 'jscpd',
+        description: 'Duplicated code block detected by jscpd (>= 10 lines, >= 70 tokens)',
+        showDetail: true,
+        issues,
+      },
+    ];
+  } catch {
+    return [];
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
 const startedAt = performance.now();
 const cwd = process.cwd();
-const { dirArg, presets: cliPresets } = parseCliArgs(process.argv.slice(2));
+const { dirArg, presets: cliPresets, noOxlint, noKnip, noJscpd } = parseCliArgs(process.argv.slice(2));
 const targetDir = path.resolve(cwd, dirArg ?? '.');
 
 if (!fs.existsSync(targetDir)) {
@@ -320,10 +508,28 @@ const depResults = activePresets.flatMap((preset) =>
 const lsResults = activePresets.flatMap((preset) =>
   runLsLint(preset, targetDir, ruleOverrides),
 );
+const oxlintResults = noOxlint
+  ? []
+  : activePresets.flatMap((preset) =>
+      runOxlint(preset, targetDir, allowedFiles, ruleOverrides),
+    );
+const primaryPreset = activePresets.find((p) => p !== 'common') ?? activePresets[0];
+const knipResults = noKnip
+  ? []
+  : runKnip(primaryPreset, targetDir, allowedFiles, ruleOverrides);
+const jscpdResults = noJscpd
+  ? []
+  : runJscpd(primaryPreset, targetDir, allowedFiles, ruleOverrides);
 
-const results = [...jsResults, ...astResults, ...depResults, ...lsResults].filter(
-  (r) => r.issues.length > 0,
-);
+const results = [
+  ...jsResults,
+  ...astResults,
+  ...depResults,
+  ...lsResults,
+  ...oxlintResults,
+  ...knipResults,
+  ...jscpdResults,
+].filter((r) => r.issues.length > 0);
 const totalIssues = results.reduce((sum, r) => sum + r.issues.length, 0);
 const elapsedMs = Math.round(performance.now() - startedAt);
 

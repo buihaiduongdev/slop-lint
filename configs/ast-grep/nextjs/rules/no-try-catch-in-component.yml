@@ -1,0 +1,12 @@
+id: no-try-catch-in-component
+language: tsx
+severity: error
+message: Move try/catch error handling out of React components into hooks/ or utils/
+files:
+  - '**/*.tsx'
+ignores:
+  - '**/*.spec.tsx'
+  - '**/*.test.tsx'
+  - '**/hooks/**'
+rule:
+  kind: try_statement

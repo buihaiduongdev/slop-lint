@@ -6,8 +6,26 @@
   "rules": {
     "complexity": ["warn", 15],
     "max-depth": ["warn", 4],
-    "import/no-duplicates": "error"
+    "max-lines": ["warn", { "max": 500, "skipBlankLines": true, "skipComments": true }],
+    "react/no-multi-comp": "warn",
+    "import/no-duplicates": "error",
+    "unicorn/no-empty-file": "off"
   },
+  "overrides": [
+    {
+      "files": ["**/components/ui/**", "**/*.spec.*", "**/*.test.*"],
+      "rules": {
+        "react/no-multi-comp": "off",
+        "max-lines": "off"
+      }
+    },
+    {
+      "files": ["**/app/**/page.tsx", "**/app/**/layout.tsx"],
+      "rules": {
+        "react/no-multi-comp": "off"
+      }
+    }
+  ],
   "env": {
     "builtin": true,
     "browser": true,

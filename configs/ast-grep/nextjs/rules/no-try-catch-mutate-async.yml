@@ -1,0 +1,14 @@
+id: no-try-catch-mutate-async
+language: typescript
+severity: error
+message: Use mutation.mutate(vars, { onSuccess, onError }) and mutation.isPending/variables/error instead of wrapping mutateAsync in try/catch
+files:
+  - '**/*.ts'
+ignores:
+  - '**/*.spec.ts'
+  - '**/*.test.ts'
+rule:
+  pattern: $MUTATION.mutateAsync($$$)
+  inside:
+    kind: try_statement
+    stopBy: end

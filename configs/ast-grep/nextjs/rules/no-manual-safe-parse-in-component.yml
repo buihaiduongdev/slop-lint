@@ -1,0 +1,11 @@
+id: no-manual-safe-parse-in-component
+language: tsx
+severity: error
+message: Use react-hook-form with zodResolver instead of calling .safeParse() manually in React components
+files:
+  - '**/*.tsx'
+ignores:
+  - '**/*.spec.tsx'
+  - '**/*.test.tsx'
+rule:
+  pattern: $SCHEMA.safeParse($$$)
