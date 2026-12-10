@@ -1,0 +1,16 @@
+{
+  "plugins": ["typescript", "unicorn", "oxc", "react", "nextjs", "import"],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "complexity": ["warn", 15],
+    "max-depth": ["warn", 4],
+    "import/no-duplicates": "error"
+  },
+  "env": {
+    "builtin": true,
+    "browser": true,
+    "node": true
+  }
+}

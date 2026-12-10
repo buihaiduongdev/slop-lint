@@ -1,0 +1,21 @@
+id: no-datasource-with-repo
+language: typescript
+severity: error
+message: Service uses @InjectRepository(); open transactions via this.<repo>.manager.transaction(...) instead of injecting DataSource
+files:
+  - '**/*.service.ts'
+rule:
+  kind: type_identifier
+  regex: '^DataSource$'
+  inside:
+    kind: formal_parameters
+    inside:
+      kind: method_definition
+      has:
+        kind: property_identifier
+        regex: '^constructor$'
+      inside:
+        kind: class_body
+        has:
+          pattern: '@InjectRepository($$$)'
+          stopBy: end

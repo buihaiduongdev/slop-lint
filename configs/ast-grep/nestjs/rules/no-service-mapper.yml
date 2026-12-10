@@ -1,0 +1,21 @@
+id: no-service-mapper
+language: typescript
+severity: error
+message: Move pure data mapper helpers (view, to*Response/View/Dto, map*Response/View/Dto, serialize*) out of services into schemas/
+files:
+  - '**/*.service.ts'
+rule:
+  any:
+    - all:
+        - kind: method_definition
+        - has:
+            field: name
+            regex: '^(view|to[A-Z]\w*(Response|View|Dto)|map[A-Z]\w*(Response|View|Dto)|serialize[A-Z]\w*)$'
+        - has:
+            kind: accessibility_modifier
+            regex: '^private$'
+    - all:
+        - kind: function_declaration
+        - has:
+            field: name
+            regex: '^(view|to[A-Z]\w*(Response|View|Dto)|map[A-Z]\w*(Response|View|Dto)|serialize[A-Z]\w*)$'

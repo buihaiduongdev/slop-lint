@@ -1,0 +1,14 @@
+id: no-api-in-component
+language: tsx
+severity: error
+message: Move direct fetch, axios, and apiClient calls from feature components to services
+files:
+  - '**/features/*/components/**/*.tsx'
+rule:
+  any:
+    - pattern: fetch($$$)
+    - pattern: window.fetch($$$)
+    - pattern: axios($$$)
+    - pattern: axios.$METHOD($$$)
+    - pattern: apiClient($$$)
+    - pattern: apiClient.$METHOD($$$)

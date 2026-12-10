@@ -1,32 +1,48 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { check } from '../rules/nextjs/layer-imports.mjs';
 
-test('enforces layer order and feature boundaries for alias and relative imports', () => {
+function initGitRepo(root) {
+  execFileSync('git', ['init', '-q'], { cwd: root });
+}
+
+test('depcruise enforces Next.js layer order and feature boundaries for alias and relative imports', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'slop-layers-'));
   const src = path.join(root, 'src');
+  initGitRepo(root);
+  writeFileSync(
+    path.join(root, 'tsconfig.json'),
+    JSON.stringify({
+      compilerOptions: {
+        baseUrl: '.',
+        paths: { '@/*': ['src/*'] },
+      },
+    }),
+  );
   const inputs = {
-    'shared/ui/a.tsx': "import x from '@/modules/user/api';\nimport y from '../../features/auth/view';\n",
-    'modules/user/api.ts': "export { x } from '@/features/auth/view';\nimport x from '@/shared/util';\n",
-    'features/auth/view.tsx': "import x from '@/features/project/view';\nimport y from '../../features/auth/util';\nimport z from '@/modules/user/api';\n",
-    'features/project/view.tsx': "import x from '@/shared/util';\n// import bad from '@/features/auth/view';\n",
+    'shared/util.ts': 'export const util = 1;\n',
+    'shared/ui/a.tsx': "import { api } from '@/modules/user/api';\nimport { view } from '../../features/auth/view';\nexport const A = () => [api, view];\n",
+    'modules/user/api.ts': "export { view } from '@/features/auth/view';\nimport { util } from '@/shared/util';\nexport const api = util;\n",
+    'features/auth/util.ts': 'export const authUtil = 1;\n',
+    'features/auth/view.tsx': "import { proj } from '@/features/project/view';\nimport { authUtil } from '../../features/auth/util';\nimport { api } from '@/modules/user/api';\nexport const view = [proj, authUtil, api];\n",
+    'features/project/view.tsx': "import { util } from '@/shared/util';\n// import bad from '@/features/auth/view';\nexport const proj = util;\n",
   };
   try {
-    const files = Object.entries(inputs).map(([name, content]) => {
+    for (const [name, content] of Object.entries(inputs)) {
       const file = path.join(src, name);
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(file, content);
-      return file;
+    }
+    const res = spawnSync(process.execPath, ['bin/slop-lint.mjs', src, '--preset', 'nextjs'], {
+      encoding: 'utf8',
     });
-    const issues = check({ files });
-    assert.equal(issues.length, 4);
-    assert.equal(issues.filter((issue) => issue.file === files[0]).length, 2);
-    assert.equal(issues.filter((issue) => issue.file === files[1]).length, 1);
-    assert.equal(issues.filter((issue) => issue.file === files[2]).length, 1);
-    assert.equal(issues.filter((issue) => issue.file === files[3]).length, 0);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /\[layer-shared-isolation\] \(2\)/);
+    assert.match(res.stderr, /\[layer-modules-no-features\] \(1\)/);
+    assert.match(res.stderr, /\[layer-features-isolation\] \(1\)/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -1,0 +1,24 @@
+id: no-promise-all-in-transaction
+language: typescript
+severity: error
+message: Do not use Promise.all with transaction manager inside .transaction(); run read checks beforehand
+files:
+  - '**/*.service.ts'
+rule:
+  any:
+    - all:
+        - pattern: 'Promise.all($$$)'
+        - inside:
+            pattern: '$OBJ.transaction(async ($MGR) => $BODY)'
+            stopBy: end
+        - has:
+            pattern: '$MGR.$METHOD($$$)'
+            stopBy: end
+    - all:
+        - pattern: 'Promise.all($$$)'
+        - inside:
+            pattern: '$OBJ.transaction(async ($MGR: $TYPE) => $BODY)'
+            stopBy: end
+        - has:
+            pattern: '$MGR.$METHOD($$$)'
+            stopBy: end

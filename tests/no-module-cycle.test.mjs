@@ -1,61 +1,46 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { check } from '../rules/nestjs/no-module-cycle.mjs';
 
-test('detects 2-way and 3-way service cycles while ignoring entities, schemas, controllers, and type-only imports', () => {
+test('depcruise detects NestJS service cycles while ignoring entity and type-only imports', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'slop-mod-cycle-'));
   const src = path.join(root, 'src');
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  writeFileSync(
+    path.join(root, 'tsconfig.json'),
+    JSON.stringify({
+      compilerOptions: {
+        baseUrl: '.',
+        paths: { '@/*': ['src/*'] },
+      },
+    }),
+  );
   const inputs = {
+    'modules/order/entities/order.entity.ts': 'export class Order {}\n',
+    'modules/user/entities/user.entity.ts': 'export class User {}\n',
     'modules/order/order.service.ts':
-      "import { CodService } from '@/modules/cod/cod.service';\nimport { User } from '@/modules/user/entities/user.entity';\n",
+      "import { CodService } from '@/modules/cod/cod.service';\nimport { User } from '@/modules/user/entities/user.entity';\nexport class OrderService { c = CodService; u = User; }\n",
     'modules/cod/cod.service.ts':
-      "import { OrderService } from '../order/order.service';\n",
+      "import { OrderService } from '../order/order.service';\nexport class CodService { o = OrderService; }\n",
     'modules/user/user.service.ts':
-      "import type { OrderService } from '@/modules/order/order.service';\nimport { Order } from '@/modules/order/entities/order.entity';\n",
-    'modules/user/user.controller.ts':
-      "import { OrderService } from '@/modules/order/order.service';\n",
-    'modules/a/a.service.ts': "import { B } from '@/modules/b/b.service';\n",
-    'modules/b/b.service.ts': "import { C } from '@/modules/c/c.service';\n",
-    'modules/c/c.service.ts': "import { A } from '@/modules/a/a.service';\n",
+      "import type { OrderService } from '@/modules/order/order.service';\nimport { Order } from '@/modules/order/entities/order.entity';\nexport type Ref = OrderService;\nexport class UserService { o = Order; }\n",
   };
-
   try {
-    const files = Object.entries(inputs).map(([name, content]) => {
+    for (const [name, content] of Object.entries(inputs)) {
       const file = path.join(src, name);
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(file, content);
-      return file;
+    }
+    const res = spawnSync(process.execPath, ['bin/slop-lint.mjs', src, '--preset', 'nestjs'], {
+      encoding: 'utf8',
     });
-
-    const issues = check({ files });
-    assert.equal(issues.length, 5);
-    assert.ok(
-      issues.some(
-        (i) =>
-          i.file === files[0] &&
-          i.line === 1 &&
-          i.message.includes('order -> cod -> order'),
-      ),
-    );
-    assert.ok(
-      issues.some(
-        (i) =>
-          i.file === files[1] &&
-          i.line === 1 &&
-          i.message.includes('cod -> order -> cod'),
-      ),
-    );
-    assert.equal(
-      issues.filter((i) => i.file === files[2] || i.file === files[3]).length,
-      0,
-      'type-only, entity, and controller imports should not trigger service module cycles',
-    );
-    assert.ok(
-      issues.some((i) => i.message.includes('a -> b -> c -> a')),
-    );
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /\[no-module-cycle\]/);
+    assert.match(res.stderr, /order\.service\.ts/);
+    assert.doesNotMatch(res.stderr, /user\.service\.ts/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

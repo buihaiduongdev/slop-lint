@@ -1,0 +1,20 @@
+{
+  "plugins": ["typescript", "unicorn", "oxc", "jest", "import"],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "complexity": ["warn", 15],
+    "max-depth": ["warn", 4],
+    "import/no-duplicates": "error",
+    "jest/expect-expect": [
+      "error",
+      { "assertFunctionNames": ["expect", "request.**.expect"] }
+    ]
+  },
+  "env": {
+    "builtin": true,
+    "node": true,
+    "jest": true
+  }
+}

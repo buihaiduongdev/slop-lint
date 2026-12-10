@@ -1,0 +1,27 @@
+ls:
+  src/modules:
+    .dir: kebab-case
+    .ts: kebab-case
+    .schema.ts: regex:^$
+    .constant.ts: regex:^$
+
+  src/modules/*/schemas:
+    .ts: kebab-case
+    .schema.ts: kebab-case
+
+  src/modules/*/constants:
+    .ts: kebab-case
+    .constant.ts: kebab-case
+
+  src/modules/*/entities:
+    .ts: kebab-case
+    .entity.ts: kebab-case
+
+  src/modules/*/enums:
+    .ts: kebab-case
+    .enum.ts: kebab-case
+
+ignore:
+  - .git
+  - node_modules
+  - dist

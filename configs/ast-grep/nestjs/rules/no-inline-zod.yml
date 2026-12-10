@@ -1,0 +1,19 @@
+id: no-inline-zod
+language: typescript
+severity: error
+message: Do not import zod outside *.schema.ts; move schemas into schemas/
+files:
+  - '**/*.ts'
+ignores:
+  - '**/*.schema.ts'
+  - '**/*.spec.ts'
+  - '**/*.test.ts'
+rule:
+  kind: import_statement
+  has:
+    field: source
+    has:
+      kind: string_fragment
+      regex: '^zod$'
+  not:
+    regex: '^import\s+type\b'
