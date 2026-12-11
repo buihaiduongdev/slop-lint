@@ -1,0 +1,16 @@
+id: no-db-clock-query
+language: typescript
+severity: error
+message: Do not query the database just to read the current time (SELECT clock_timestamp()/NOW()); use new Date() instead
+files:
+  - '**/*.ts'
+ignores:
+  - '**/test/**'
+  - '**/tests/**'
+  - '**/*.spec.ts'
+  - '**/*.test.ts'
+rule:
+  pattern: $OBJ.query($SQL)
+constraints:
+  SQL:
+    regex: "(?i)^['\"`]\\s*SELECT\\s+(clock_timestamp|now|current_timestamp)(\\s*\\(\\s*\\))?(\\s+AS\\s+\\w+)?\\s*;?\\s*['\"`]$"
