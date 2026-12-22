@@ -1,0 +1,13 @@
+id: no-ref-click
+language: tsx
+severity: error
+message: Avoid imperative ref.current.click() in components; use native <label> or semantic button controls instead
+files:
+  - '**/*.tsx'
+ignores:
+  - '**/*.spec.tsx'
+  - '**/*.test.tsx'
+rule:
+  any:
+    - pattern: $REF.current?.click()
+    - pattern: $REF.current.click()
